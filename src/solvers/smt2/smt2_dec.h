@@ -41,6 +41,14 @@ public:
 
   std::string decision_procedure_text() const override;
 
+  /// True if writing the SMT2 query failed because an allocation failed
+  /// (`std::bad_alloc`). The failure is latched: that solve and every later
+  /// one return D_ERROR, so this remains true.
+  bool query_out_of_memory() const
+  {
+    return query_allocation_failed;
+  }
+
 protected:
   std::string solver_binary_or_empty;
   message_handlert &message_handler;
@@ -51,6 +59,8 @@ protected:
 private:
   // Once output fails, the cached formula may lack part of an assertion.
   bool query_output_failed = false;
+  // The output failure was a std::bad_alloc.
+  bool query_allocation_failed = false;
 };
 
 #endif // CPROVER_SOLVERS_SMT2_SMT2_DEC_H

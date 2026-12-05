@@ -118,6 +118,7 @@ decision_proceduret::resultt smt2_dect::dec_solve(const exprt &assumption)
     }
     catch(const std::bad_alloc &)
     {
+      query_allocation_failed = true;
       if(allocation_diagnostic)
       {
         query_output_failed = true;
