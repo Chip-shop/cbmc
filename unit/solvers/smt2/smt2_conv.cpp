@@ -23,8 +23,17 @@
 #include <solvers/smt2/smt2_output_stream.h>
 #include <testing-utils/use_catch.h>
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
+
+#ifdef __linux__
+#  include <sys/resource.h>
+#  include <sys/wait.h>
+
+#  include <unistd.h>
+#endif
 
 TEST_CASE("SMT2 body stream keeps unclassified failures", "[core][solvers][smt2]")
 {
@@ -706,9 +715,41 @@ public:
   {
     out.clear();
   }
+
+  /// Append to the query body until the stream fails, writing at most
+  /// \p limit bytes. Returns true if the stream failed.
+  bool grow_query_body(std::size_t limit)
+  {
+    std::array<char, 64 * 1024> spaces;
+    spaces.fill(' ');
+    for(std::size_t size = 0; size < limit && out.good(); size += spaces.size())
+      out.write(spaces.data(), spaces.size());
+    return !out.good();
+  }
 };
 
 #ifndef _WIN32
+/// An executable script \p file that records each start in \p marker and
+/// then runs \p body.
+static void write_solver_script(
+  const temporary_filet &file,
+  const temporary_filet &marker,
+  const std::string &body)
+{
+  {
+    std::ofstream script(file());
+    script << "#!/bin/sh\n"
+           << "echo started >> " << shell_quote(marker()) << '\n'
+           << body;
+    script.close();
+    REQUIRE(script.good());
+  }
+  std::filesystem::permissions(
+    file(),
+    std::filesystem::perms::owner_exec,
+    std::filesystem::perm_options::add);
+}
+
 TEST_CASE(
   "Failed SMT2 query output prevents solver start",
   "[core][solvers][smt2]")
@@ -736,8 +777,10 @@ TEST_CASE(
   model_smt2_dect solver(ns, "unit", "", "QF_BV", backend, script(), messages);
   solver.fail_query_output();
   CHECK(solver() == decision_proceduret::resultt::D_ERROR);
+  CHECK_FALSE(solver.query_out_of_memory());
   solver.clear_query_stream_errors();
   CHECK(solver() == decision_proceduret::resultt::D_ERROR);
+  CHECK_FALSE(solver.query_out_of_memory());
   CHECK(std::filesystem::file_size(marker()) == 0);
 }
 
@@ -766,10 +809,100 @@ TEST_CASE(
   model_smt2_dect solver(
     ns, "unit", "", "QF_BV", smt2_convt::solvert::BITWUZLA, script(), messages);
   CHECK(solver() == decision_proceduret::resultt::D_ERROR);
+  CHECK_FALSE(solver.query_out_of_memory());
   solver.clear_query_stream_errors();
   CHECK(solver() == decision_proceduret::resultt::D_ERROR);
+  CHECK_FALSE(solver.query_out_of_memory());
   CHECK(
     std::filesystem::file_size(marker()) == std::string{"started\n"}.size());
+}
+
+TEST_CASE(
+  "SMT2 solver failures are not reported as out of memory",
+  "[core][solvers][smt2]")
+{
+  symbol_tablet symbols;
+  namespacet ns{symbols};
+  null_message_handlert messages;
+  temporary_filet script{"smt2-failure-test-solver-", ""};
+  temporary_filet marker{"smt2-failure-test-marker-", ""};
+  const std::string reply = GENERATE(
+    std::string{"echo unknown\n"},
+    std::string{"echo '(error \"failed\")'\nexit 1\n"},
+    std::string{"exit 1\n"});
+  write_solver_script(script, marker, reply);
+  model_smt2_dect solver(
+    ns, "unit", "", "QF_BV", smt2_convt::solvert::YICES, script(), messages);
+  CHECK(solver() == decision_proceduret::resultt::D_ERROR);
+  CHECK_FALSE(solver.query_out_of_memory());
+  CHECK(
+    std::filesystem::file_size(marker()) == std::string{"started\n"}.size());
+}
+#endif
+
+#ifdef __linux__
+TEST_CASE(
+  "SMT2 query body allocation failure is reported as out of memory",
+  "[core][solvers][smt2]")
+{
+  // The address-space limit applies to the whole process, so the query runs
+  // in a child process.
+  symbol_tablet symbols;
+  namespacet ns{symbols};
+  null_message_handlert messages;
+  temporary_filet script{"smt2-allocation-test-solver-", ""};
+  temporary_filet marker{"smt2-allocation-test-marker-", ""};
+  write_solver_script(script, marker, "echo unsat\n");
+  const bool element_queries = GENERATE(false, true);
+  const auto backend = element_queries ? smt2_convt::solvert::BITWUZLA
+                                       : smt2_convt::solvert::YICES;
+
+  const pid_t child = fork();
+  REQUIRE(child != -1);
+  if(child == 0)
+  {
+    // Exit status bit k is set if check k fails.
+    int failed = 0;
+    {
+      model_smt2_dect solver(
+        ns, "unit", "", "QF_BV", backend, script(), messages);
+
+      // Allow 8 MiB more address space. Growing the query body then fails
+      // to allocate its buffer, whatever the buffer's growth policy.
+      constexpr std::size_t margin = 8 * 1024 * 1024;
+      std::ifstream statm("/proc/self/statm");
+      rlim_t pages;
+      rlimit limit;
+      if(!(statm >> pages) || getrlimit(RLIMIT_AS, &limit) != 0)
+        _exit(64);
+      limit.rlim_cur = std::min<rlim_t>(
+        pages * sysconf(_SC_PAGESIZE) + margin, limit.rlim_cur);
+      if(setrlimit(RLIMIT_AS, &limit) != 0)
+        _exit(64);
+      if(!solver.grow_query_body(16 * margin))
+        _exit(65);
+
+      solver.set_to_true(symbol_exprt{"flag", bool_typet{}});
+      if(solver() != decision_proceduret::resultt::D_ERROR)
+        failed |= 1;
+      if(!solver.query_out_of_memory())
+        failed |= 2;
+      // The failure is latched for a reused solver.
+      solver.clear_query_stream_errors();
+      if(solver() != decision_proceduret::resultt::D_ERROR)
+        failed |= 4;
+      if(!solver.query_out_of_memory())
+        failed |= 8;
+    }
+    _exit(failed);
+  }
+
+  int status;
+  REQUIRE(waitpid(child, &status, 0) == child);
+  REQUIRE(WIFEXITED(status));
+  CHECK(WEXITSTATUS(status) == 0);
+  // The solver never started.
+  CHECK(std::filesystem::file_size(marker()) == 0);
 }
 #endif
 
