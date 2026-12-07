@@ -21,6 +21,11 @@ public:
     rdbuf(&buffer);
   }
 
+  /// A copy starts empty: a continuing smt2_dect writes its own suffix
+  smt2_output_streamt(const smt2_output_streamt &) : smt2_output_streamt()
+  {
+  }
+
   std::string str() const
   {
     return buffer.str();
@@ -35,6 +40,18 @@ public:
   void write_to(std::ostream &destination) const
   {
     buffer.write_to(destination);
+  }
+
+  /// The number of bytes written so far
+  std::size_t size() const
+  {
+    return buffer.size();
+  }
+
+  /// The bytes written so far (valid until the next write)
+  const char *data() const
+  {
+    return buffer.data();
   }
 
   void rethrow_allocation_failure() const
@@ -56,6 +73,16 @@ private:
     {
       if(pptr() != pbase())
         destination.write(pbase(), pptr() - pbase());
+    }
+
+    std::size_t size() const
+    {
+      return static_cast<std::size_t>(pptr() - pbase());
+    }
+
+    const char *data() const
+    {
+      return pbase();
     }
 
   protected:
