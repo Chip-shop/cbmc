@@ -253,7 +253,10 @@ decision_proceduret::resultt smt2_dect::dec_solve(const exprt &assumption)
            temporary_filet{"smt2_dec_stderr_", ""}});
        }))
     return finish(resultt::D_ERROR);
-  const auto &[temp_file_problem, temp_file_stdout, temp_file_stderr] = *files;
+  // named references: lambdas cannot capture structured bindings in C++17
+  const auto &temp_file_problem = (*files)[0];
+  const auto &temp_file_stdout = (*files)[1];
+  const auto &temp_file_stderr = (*files)[2];
 
   const auto write_problem = [&](bool get_model, bool exact_rows)
   {
