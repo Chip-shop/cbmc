@@ -242,25 +242,45 @@ propt::resultt satcheck_minisat2_baset<T>::do_prop_solve(const bvt &assumptions)
 
 #ifndef _WIN32
 
-    void (*old_handler)(int) = SIG_ERR;
-
-    if(time_limit_seconds != 0)
+    lbool solver_result;
     {
-      solver_to_interrupt = solver.get();
-      old_handler = signal(SIGALRM, interrupt_solver);
-      if(old_handler == SIG_ERR)
-        log.warning() << "Failed to set solver time limit" << messaget::eom;
-      else
-        alarm(time_limit_seconds);
-    }
+      // A time-limited solve needs exclusive ownership of the process's
+      // alarm and SIGALRM disposition. On every exit, also by an exception,
+      // this cancels the alarm, restores the complete previous action and
+      // clears an interrupt from an alarm that arrived after the solver
+      // finished.
+      struct time_limitt
+      {
+        Minisat::Solver &solver;
+        bool armed = false;
+        struct sigaction previous = {};
+        ~time_limitt()
+        {
+          if(armed)
+          {
+            alarm(0);
+            sigaction(SIGALRM, &previous, nullptr);
+            solver.clearInterrupt();
+          }
+        }
+      } time_limit{*solver};
 
-    lbool solver_result = solver->solveLimited(solver_assumptions);
+      if(time_limit_seconds != 0)
+      {
+        solver_to_interrupt = solver.get();
+        struct sigaction action = {};
+        action.sa_handler = interrupt_solver;
+        sigemptyset(&action.sa_mask);
+        if(sigaction(SIGALRM, &action, &time_limit.previous) != 0)
+          log.warning() << "Failed to set solver time limit" << messaget::eom;
+        else
+        {
+          time_limit.armed = true;
+          alarm(time_limit_seconds);
+        }
+      }
 
-    if(old_handler != SIG_ERR)
-    {
-      alarm(0);
-      signal(SIGALRM, old_handler);
-      solver_to_interrupt = solver.get();
+      solver_result = solver->solveLimited(solver_assumptions);
     }
 
 #else // _WIN32
@@ -297,8 +317,8 @@ propt::resultt satcheck_minisat2_baset<T>::do_prop_solve(const bvt &assumptions)
   catch(const Minisat::OutOfMemoryException &)
   {
     log.error() << "SAT checker ran out of memory" << messaget::eom;
-    status=statust::ERROR;
-    return resultt::P_ERROR;
+    status = statust::ERROR;
+    throw std::bad_alloc();
   }
 }
 

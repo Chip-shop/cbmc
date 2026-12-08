@@ -443,6 +443,8 @@ void prop_conv_solvert::finish_eager_conversion()
 decision_proceduret::resultt
 prop_conv_solvert::dec_solve(const exprt &assumption)
 {
+  // running out of memory in the SAT solver itself propagates
+  bool solving = false;
   try
   {
     // post-processing isn't incremental yet
@@ -468,9 +470,20 @@ prop_conv_solvert::dec_solve(const exprt &assumption)
     else
       push({assumption});
 
-    auto prop_result = prop.prop_solve(assumption_stack);
-
-    pop();
+    propt::resultt prop_result;
+    {
+      // the scope is popped on every exit, also by an exception
+      struct popt
+      {
+        prop_conv_solvert &solver;
+        ~popt()
+        {
+          solver.pop();
+        }
+      } scope{*this};
+      solving = true;
+      prop_result = prop.prop_solve(assumption_stack);
+    }
 
     switch(prop_result)
     {
@@ -486,6 +499,8 @@ prop_conv_solvert::dec_solve(const exprt &assumption)
   }
   catch(const std::bad_alloc &)
   {
+    if(solving)
+      throw;
     log.error() << "Solver ran out of memory during propositional reduction."
                 << messaget::eom;
     log.error()
