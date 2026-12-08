@@ -71,6 +71,8 @@ public:
   bool use_datatypes = false;
   bool use_lambda_for_array = false;
   bool emit_set_logic = true;
+  /// End the footer with (exit); off for a live session
+  bool emit_exit = true;
 
   exprt handle(const exprt &expr) override;
   void set_to(const exprt &expr, bool value) override;

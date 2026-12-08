@@ -294,7 +294,8 @@ void smt2_convt::write_footer(bool get_model, bool exact_rows)
 
   out << "\n";
 
-  out << "(exit)\n";
+  if(emit_exit)
+    out << "(exit)\n";
 
   out << "; end of SMT2 file"
       << "\n";
