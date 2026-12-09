@@ -318,6 +318,74 @@ TEST_CASE(
   }
 }
 
+// a solver that fails as Yices does under an address-space limit
+static std::string failing_solver(
+  temp_dirt &dir,
+  const std::string &message,
+  const std::string &verdict = "")
+{
+  const std::string path = dir("failing-solver");
+  std::ofstream(path) << "#!/bin/sh\n"
+                      << (verdict.empty() ? "" : "echo " + verdict + "\n")
+                      << "echo '" << message << "' >&2\nexit 16\n";
+  chmod(path.c_str(), 0700);
+  return path;
+}
+
+TEST_CASE(
+  "smt2_dect reports a solver that ran out of memory",
+  "[core][solvers][smt2]")
+{
+  temp_dirt dir("smt2_dec_XXXXXX");
+  symbol_tablet symbol_table;
+  const namespacet ns(symbol_table);
+  stream_message_handlert message_handler(std::cerr);
+  const symbol_exprt x{"x", unsignedbv_typet{4}};
+  SECTION("out of memory")
+  {
+    smt2_dect solver(
+      ns,
+      "",
+      "",
+      "QF_AUFBV",
+      smt2_dect::solvert::YICES,
+      failing_solver(dir, "Out of memory"),
+      message_handler);
+    solver.set_to_true(equal_exprt{x, from_integer(3, x.type())});
+    REQUIRE(solver() == resultt::D_ERROR);
+    REQUIRE(solver.solver_out_of_memory());
+    REQUIRE_FALSE(solver.query_out_of_memory());
+  }
+  SECTION("an accepted verdict despite the message")
+  {
+    smt2_dect solver(
+      ns,
+      "",
+      "",
+      "QF_AUFBV",
+      smt2_dect::solvert::YICES,
+      failing_solver(dir, "Out of memory", "unsat"),
+      message_handler);
+    solver.set_to_true(equal_exprt{x, from_integer(3, x.type())});
+    REQUIRE(solver() == resultt::D_UNSATISFIABLE);
+    REQUIRE_FALSE(solver.solver_out_of_memory());
+  }
+  SECTION("another failure")
+  {
+    smt2_dect solver(
+      ns,
+      "",
+      "",
+      "QF_AUFBV",
+      smt2_dect::solvert::YICES,
+      failing_solver(dir, "syntax error"),
+      message_handler);
+    solver.set_to_true(equal_exprt{x, from_integer(3, x.type())});
+    REQUIRE(solver() == resultt::D_ERROR);
+    REQUIRE_FALSE(solver.solver_out_of_memory());
+  }
+}
+
 // the descriptors in an `ls -l /proc/self/fd` listing, without the one of
 // the listing itself (a target that ends in /fd)
 static std::set<int> listed_fds(const std::vector<std::string> &words)
