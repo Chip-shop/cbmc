@@ -145,6 +145,13 @@ public:
     return query_allocation_failed;
   }
 
+  /// True if a solver process exited with an error after reporting that it
+  /// ran out of memory, e.g. under an address-space limit.
+  bool solver_out_of_memory() const
+  {
+    return solver_allocation_failed;
+  }
+
   /// Run the solves of this continuation on \p session instead of a solver process per solve. The
   /// query is one scope on the session; each solve is a nested scope.
   void set_live_session(std::shared_ptr<smt2_live_sessiont> session)
@@ -175,6 +182,8 @@ private:
   bool query_output_failed = false;
   // The output failure was a std::bad_alloc.
   bool query_allocation_failed = false;
+  // A solver process reported running out of memory.
+  bool solver_allocation_failed = false;
   // continuing from a base (see above)
   static const smt2_output_streamt *original_body(const smt2_dect &base)
   {

@@ -24,6 +24,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <cstdint>
 #include <chrono>
 #include <cerrno>
+#include <cctype>
+#include <cstring>
 #include <fstream>
 #include <new>
 #include <optional>
@@ -94,6 +96,17 @@ std::string smt2_dect::decision_procedure_text() const
      solver==solvert::Z3?"Z3":
      "(unknown)");
   // clang-format on
+}
+
+/// Whether the start of the solver diagnostics \p path reports a failed
+/// allocation.
+static bool reports_out_of_memory(const std::string &path)
+{
+  char text[4096] = {};
+  std::ifstream(path).read(text, sizeof(text) - 1);
+  for(char &c : text)
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return std::strstr(text, "out of memory") || std::strstr(text, "bad_alloc");
 }
 
 decision_proceduret::resultt smt2_dect::dec_solve(const exprt &assumption)
@@ -390,6 +403,15 @@ decision_proceduret::resultt smt2_dect::dec_solve(const exprt &assumption)
       return resultt::D_ERROR;
     const int status = run(
       argv[0], argv, stdin_filename, temp_file_stdout(), temp_file_stderr());
+    // a failed solve whose solver reported a failed allocation on stderr, e.g.
+    // Yices: 'Out of memory', Z3: '(error "out of memory")', C++: bad_alloc
+    const auto checked = [&](resultt result) {
+      if(
+        result == resultt::D_ERROR && status != 0 &&
+        reports_out_of_memory(temp_file_stderr()))
+        solver_allocation_failed = true;
+      return result;
+    };
     std::ifstream in(temp_file_stdout());
     if(use_element_queries())
     {
@@ -405,14 +427,14 @@ decision_proceduret::resultt smt2_dect::dec_solve(const exprt &assumption)
           return resultt::D_SATISFIABLE;
         in.clear();
         in.seekg(0);
-        return read_result(in);
+        return checked(read_result(in));
       }
       std::string diagnostic;
       std::getline(std::ifstream{temp_file_stderr()}, diagnostic);
       messaget{message_handler}.error()
         << argv[0] << " returned status " << status << " (" << verdict << ") "
         << diagnostic << messaget::eom;
-      return resultt::D_ERROR;
+      return checked(resultt::D_ERROR);
     }
     if(status < 0)
     {
@@ -420,7 +442,7 @@ decision_proceduret::resultt smt2_dect::dec_solve(const exprt &assumption)
                                        << messaget::eom;
       return resultt::D_ERROR;
     }
-    return read_result(in);
+    return checked(read_result(in));
   };
 
   // Query values only on SAT. Some SMT-LIB frontends reject get-value
