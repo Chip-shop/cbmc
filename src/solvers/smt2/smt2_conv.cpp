@@ -1925,9 +1925,12 @@ void smt2_convt::convert_expr(const exprt &expr)
         }
         else // width_op0<width_op1
         {
-          out << "((_ extract " << width_op0-1 << " 0) ";
+          // saturate at width_op0 first: extracting would wrap the distance
+          out << "(let ((?sd ";
           convert_expr(shift_expr.distance());
-          out << ")"; // extract
+          out << ")) ((_ extract " << width_op0 - 1 << " 0) (ite (bvult ?sd "
+              << "(_ bv" << width_op0 << ' ' << width_op1 << ")) ?sd "
+              << "(_ bv" << width_op0 << ' ' << width_op1 << "))))";
         }
       }
       else

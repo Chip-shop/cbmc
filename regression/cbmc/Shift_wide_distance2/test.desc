@@ -1,0 +1,13 @@
+CORE
+main.c
+--no-undefined-shift-check
+^VERIFICATION SUCCESSFUL$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A shift by a distance of at least the width of the operand yields 0. The
+SMT2 conversion truncated a distance that is wider than the operand to the
+operand width, so 2^32 became 0 for a 32-bit operand; this shows with an
+SMT2 solver, e.g. in the test-z3 and test-cprover-smt2 targets.
