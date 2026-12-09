@@ -356,6 +356,20 @@ TEST_CASE(
     REQUIRE(solver.solver_out_of_memory());
     REQUIRE_FALSE(solver.query_out_of_memory());
   }
+  SECTION("an allocation failure in GMP")
+  {
+    smt2_dect solver(
+      ns,
+      "",
+      "",
+      "QF_AUFBV",
+      smt2_dect::solvert::YICES,
+      failing_solver(dir, "GNU MP: Cannot allocate memory (size=8)"),
+      message_handler);
+    solver.set_to_true(equal_exprt{x, from_integer(3, x.type())});
+    REQUIRE(solver() == resultt::D_ERROR);
+    REQUIRE(solver.solver_out_of_memory());
+  }
   SECTION("an accepted verdict despite the message")
   {
     smt2_dect solver(

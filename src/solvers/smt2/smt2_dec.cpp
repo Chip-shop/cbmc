@@ -106,7 +106,8 @@ static bool reports_out_of_memory(const std::string &path)
   std::ifstream(path).read(text, sizeof(text) - 1);
   for(char &c : text)
     c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  return std::strstr(text, "out of memory") || std::strstr(text, "bad_alloc");
+  return std::strstr(text, "out of memory") || std::strstr(text, "bad_alloc") ||
+         std::strstr(text, "cannot allocate memory");
 }
 
 decision_proceduret::resultt smt2_dect::dec_solve(const exprt &assumption)
@@ -404,7 +405,8 @@ decision_proceduret::resultt smt2_dect::dec_solve(const exprt &assumption)
     const int status = run(
       argv[0], argv, stdin_filename, temp_file_stdout(), temp_file_stderr());
     // a failed solve whose solver reported a failed allocation on stderr, e.g.
-    // Yices: 'Out of memory', Z3: '(error "out of memory")', C++: bad_alloc
+    // Yices: 'Out of memory', Z3: '(error "out of memory")', C++: bad_alloc,
+    // GMP (e.g. inside Yices) and ENOMEM text: 'Cannot allocate memory'
     const auto checked = [&](resultt result) {
       if(
         result == resultt::D_ERROR && status != 0 &&
