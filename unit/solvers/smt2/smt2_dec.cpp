@@ -100,6 +100,7 @@ struct solvedt
   decision_proceduret::resultt result;
   exprt value;
   bool closed;
+  bool out_of_memory;
 };
 
 // A base with b = 1 (4 bits, unless \p without_b) and \p wide 32-bit
@@ -132,6 +133,7 @@ static solvedt solve_on(
   solved.result = query();
   solved.value = query.get(x);
   solved.closed = query.end_live_query();
+  solved.out_of_memory = query.solver_out_of_memory();
   return solved;
 }
 
@@ -169,6 +171,21 @@ SCENARIO(
       REQUIRE(solved.result == resultt::D_SATISFIABLE);
       REQUIRE(solved.value == three);
       REQUIRE(solved.closed);
+    }
+  }
+  GIVEN("a live session whose solver could not start")
+  {
+    auto session = std::make_shared<smt2_live_sessiont>(
+      std::vector<std::string>{"/nonexistent/solver"});
+    THEN("a solve fails; out of memory only if the starter says so")
+    {
+      auto solved = solve_on(session, deadline());
+      REQUIRE(solved.result == resultt::D_ERROR);
+      REQUIRE_FALSE(solved.out_of_memory);
+      session->start_out_of_memory = true;
+      solved = solve_on(session, deadline());
+      REQUIRE(solved.result == resultt::D_ERROR);
+      REQUIRE(solved.out_of_memory);
     }
   }
   GIVEN("a live session with a wrong answer")

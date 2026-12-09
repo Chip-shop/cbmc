@@ -43,6 +43,10 @@ public:
   {
     return deadline_passed;
   }
+  /// Set by whoever started the session when its solver process could not
+  /// start for lack of memory; a failed solve on it then counts as out of
+  /// memory (smt2_dect::solver_out_of_memory)
+  bool start_out_of_memory = false;
   /// Bound every write and read until the next call, e.g., one check
   void set_deadline(std::chrono::steady_clock::time_point _deadline)
   {
@@ -146,10 +150,11 @@ public:
   }
 
   /// True if a solver process exited with an error after reporting that it
-  /// ran out of memory, e.g. under an address-space limit.
+  /// ran out of memory, e.g. under an address-space limit, or if the live
+  /// session's solver could not start for lack of memory.
   bool solver_out_of_memory() const
   {
-    return solver_allocation_failed;
+    return solver_allocation_failed || (live && live->start_out_of_memory);
   }
 
   /// Run the solves of this continuation on \p session instead of a solver process per solve. The
