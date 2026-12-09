@@ -346,6 +346,14 @@ int run(
   return exit_code;
 
 #else
+  // the child must not allocate before exec, e.g. under a lowered memory
+  // limit or with other threads holding the allocator's locks
+  std::vector<char *> _argv(argv.size() + 1);
+  for(std::size_t i = 0; i < argv.size(); i++)
+    _argv[i] = const_cast<char *>(argv[i].c_str());
+  _argv[argv.size()] = nullptr;
+  const std::string exec_failed = "execvp " + what + " failed\n";
+
   int stdin_fd = stdio_redirection(STDIN_FILENO, std_input);
   int stdout_fd = stdio_redirection(STDOUT_FILENO, std_output);
   int stderr_fd = stdio_redirection(STDERR_FILENO, std_error);
@@ -369,12 +377,6 @@ int run(
       remove_signal_catcher();
       sigprocmask(SIG_SETMASK, &old_mask, nullptr);
 
-      std::vector<char *> _argv(argv.size()+1);
-      for(std::size_t i=0; i<argv.size(); i++)
-        _argv[i]=strdup(argv[i].c_str());
-
-      _argv[argv.size()]=nullptr;
-
       if(stdin_fd!=STDIN_FILENO)
         dup2(stdin_fd, STDIN_FILENO);
       if(stdout_fd!=STDOUT_FILENO)
@@ -386,8 +388,8 @@ int run(
       execvp(what.c_str(), _argv.data());
 
       /* usually no return */
-      perror(std::string("execvp "+what+" failed").c_str());
-      exit(1);
+      (void)!write(STDERR_FILENO, exec_failed.data(), exec_failed.size());
+      _exit(1);
     }
     else /* fork() returns new pid to the parent process */
     {
@@ -541,6 +543,14 @@ int run(
 
   return result;
   #else
+  // the child must not allocate before exec, e.g. under a lowered memory
+  // limit or with other threads holding the allocator's locks
+  std::vector<char *> _argv(argv.size() + 1);
+  for(std::size_t i = 0; i < argv.size(); i++)
+    _argv[i] = const_cast<char *>(argv[i].c_str());
+  _argv[argv.size()] = nullptr;
+  const std::string exec_failed = "execvp " + what + " failed\n";
+
   int pipefd[2];
   if(pipe(pipefd) == -1)
     return -1;
@@ -570,12 +580,6 @@ int run(
 
       close(pipefd[0]); // unused in child
 
-      std::vector<char *> _argv(argv.size() + 1);
-      for(std::size_t i = 0; i < argv.size(); i++)
-        _argv[i] = strdup(argv[i].c_str());
-
-      _argv[argv.size()] = nullptr;
-
       if(stdin_fd != STDIN_FILENO)
         dup2(stdin_fd, STDIN_FILENO);
       if(stdout_fd != STDOUT_FILENO)
@@ -587,8 +591,8 @@ int run(
       execvp(what.c_str(), _argv.data());
 
       /* usually no return */
-      perror(std::string("execvp " + what + " failed").c_str());
-      exit(1);
+      (void)!write(STDERR_FILENO, exec_failed.data(), exec_failed.size());
+      _exit(1);
     }
     else /* fork() returns new pid to the parent process */
     {
