@@ -10,6 +10,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/arith_tools.h>
 
+#include <algorithm>
 #include <list>
 #include <utility>
 
@@ -539,7 +540,11 @@ bvt bv_utilst::shift(const bvt &op, const shiftt s, const bvt &dist)
         result[i]=prop.lselect(dist[stage], tmp[i], result[i]);
     }
 
-    d=d<<1;
+    // a stage past the width shifts everything out; rotations wrap around
+    if(s == shiftt::ROTATE_LEFT || s == shiftt::ROTATE_RIGHT)
+      d = width == 0 ? 0 : (d << 1) % width;
+    else
+      d = std::min(d << 1, width);
   }
 
   return result;

@@ -8,7 +8,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "boolbv.h"
 
-#include <limits>
+#include <algorithm>
 
 #include <util/arith_tools.h>
 
@@ -53,10 +53,15 @@ bvt boolbvt::convert_shift(const binary_exprt &expr)
 
     std::size_t distance;
 
-    if(i<0 || i>std::numeric_limits<signed>::max())
-      distance=0;
+    // a distance past the width shifts everything out; rotations wrap around
+    if(i < 0)
+      distance = 0;
+    else if(
+      shift == bv_utilst::shiftt::ROTATE_LEFT ||
+      shift == bv_utilst::shiftt::ROTATE_RIGHT)
+      distance = width == 0 ? 0 : numeric_cast_v<std::size_t>(i % width);
     else
-      distance = numeric_cast_v<std::size_t>(i);
+      distance = numeric_cast_v<std::size_t>(std::min(i, mp_integer{width}));
 
     if(type_id==ID_verilog_signedbv ||
        type_id==ID_verilog_unsignedbv)

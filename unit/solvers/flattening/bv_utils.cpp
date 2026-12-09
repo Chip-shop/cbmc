@@ -190,3 +190,28 @@ SCENARIO(
     }
   }
 }
+
+SCENARIO(
+  "shift by a distance of more than 64 bits",
+  "[core][solvers][flattening][bv_utils]")
+{
+  console_message_handlert message_handler;
+  satcheckt satcheck(message_handler);
+  bv_utilst bv_utils(satcheck);
+
+  // the 3-bit constant 5, and a 65-bit distance 2^64 (only bit 64 set)
+  const bvt op = bv_utils.build_constant(5, 3);
+  bvt distance(65, const_literal(false));
+  distance[64] = const_literal(true);
+
+  REQUIRE(
+    bv_utils.shift(op, bv_utilst::shiftt::SHIFT_LEFT, distance) ==
+    bv_utils.build_constant(0, 3));
+  REQUIRE(
+    bv_utils.shift(op, bv_utilst::shiftt::SHIFT_LRIGHT, distance) ==
+    bv_utils.build_constant(0, 3));
+  // 2^64 mod 3 is 1
+  REQUIRE(
+    bv_utils.shift(op, bv_utilst::shiftt::ROTATE_LEFT, distance) ==
+    bv_utils.build_constant(3, 3));
+}
