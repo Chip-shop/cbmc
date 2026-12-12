@@ -104,8 +104,15 @@ public:
     return dynamic_cast<hardness_collectort *>(&prop);
   }
 
+  /// Whether the last solve ran out of memory in the propositional reduction
+  bool out_of_memory() const
+  {
+    return reduction_out_of_memory;
+  }
+
 protected:
   bool post_processing_done = false;
+  bool reduction_out_of_memory = false;
 
   /// Get a _boolean_ value from the model if the formula is satisfiable.
   /// If the argument is not a boolean expression from the formula,

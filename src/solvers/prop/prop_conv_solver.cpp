@@ -445,6 +445,7 @@ prop_conv_solvert::dec_solve(const exprt &assumption)
 {
   // running out of memory in the SAT solver itself propagates
   bool solving = false;
+  reduction_out_of_memory = false;
   try
   {
     // post-processing isn't incremental yet
@@ -501,6 +502,7 @@ prop_conv_solvert::dec_solve(const exprt &assumption)
   {
     if(solving)
       throw;
+    reduction_out_of_memory = true;
     log.error() << "Solver ran out of memory during propositional reduction."
                 << messaget::eom;
     log.error()
