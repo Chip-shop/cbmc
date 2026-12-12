@@ -111,6 +111,7 @@ SRC += analyses/ai/ai.cpp \
        solvers/flattening/bv_utils.cpp \
        solvers/floatbv/float_utils.cpp \
        solvers/prop/bdd_expr.cpp \
+       solvers/prop/prop_conv_solver.cpp \
        solvers/sat/external_sat.cpp \
        solvers/sat/satcheck_cadical.cpp \
        solvers/sat/satcheck_minisat2.cpp \
