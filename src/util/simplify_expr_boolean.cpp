@@ -89,7 +89,10 @@ simplify_exprt::resultt<> simplify_exprt::simplify_boolean(const exprt &expr)
     {
       auto tmp = expr;
       tmp.operands() = std::move(new_operands);
-      return std::move(tmp);
+      if(negate)
+        return changed(simplify_not(not_exprt(std::move(tmp))));
+      else
+        return std::move(tmp);
     }
   }
   else if(expr.id()==ID_and || expr.id()==ID_or)
