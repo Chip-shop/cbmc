@@ -666,8 +666,9 @@ simplify_exprt::simplify_bitwise(const multi_ary_exprt &expr)
   if(!can_cast_type<bitvector_typet>(expr.type()))
     return unchanged(expr);
 
-  // check if these are really boolean
-  if(!expr.is_boolean())
+  // Check if these are really boolean. This does not work for bitxnor, which
+  // sets the bits that are zero in both operands.
+  if(!expr.is_boolean() && expr.id() != ID_bitxnor)
   {
     bool all_bool=true;
 
@@ -694,8 +695,6 @@ simplify_exprt::simplify_bitwise(const multi_ary_exprt &expr)
         new_expr.id(ID_or);
       else if(expr.id()==ID_bitxor)
         new_expr.id(ID_xor);
-      else if(expr.id() == ID_bitxnor)
-        new_expr.id(ID_equal);
       else
         UNREACHABLE;
 

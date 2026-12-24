@@ -724,3 +724,20 @@ TEST_CASE("Simplify xor with a true operand", "[core][util]")
     simplify_expr(expr, empty_namespace) ==
     simplify_expr(expected, empty_namespace));
 }
+
+TEST_CASE("Simplify bitxnor with operands that are zero or one", "[core][util]")
+{
+  const unsignedbv_typet type{3};
+
+  // 000 ~^ 001 is 110
+  REQUIRE(
+    simplify_expr(
+      bitxnor_exprt{from_integer(0, type), from_integer(1, type)},
+      empty_namespace) == from_integer(6, type));
+
+  // the upper bits are one when the operands are extended Booleans
+  const typecast_exprt a{symbol_exprt{"a", bool_typet{}}, type};
+  const typecast_exprt b{symbol_exprt{"b", bool_typet{}}, type};
+  const bitxnor_exprt expr{a, b};
+  REQUIRE(simplify_expr(expr, empty_namespace).id() == ID_bitxnor);
+}
