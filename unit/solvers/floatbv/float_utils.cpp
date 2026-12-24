@@ -14,7 +14,15 @@ Author: Daniel Kroening
 #include <limits>
 #include <random>
 
+#include <util/arith_tools.h>
+#include <util/bitvector_types.h>
+#include <util/namespace.h>
+#include <util/std_expr.h>
+#include <util/symbol_table.h>
+
+#include <solvers/flattening/boolbv.h>
 #include <solvers/floatbv/float_approximation.h>
+#include <solvers/floatbv/float_bv.h>
 #include <solvers/floatbv/float_utils.h>
 #include <solvers/sat/satcheck.h>
 
@@ -418,4 +426,71 @@ SCENARIO("float_utils_fma", "[core][solvers][floatbv][float_utils]")
       check_fma(-5.0f, 0x1.555556p-2f, 0x1.d55556p+0f, 0x1.555554p-3f);
     }
   }
+}
+
+// Convert with float_utilst, and with the expression that float_bvt builds
+static void check_from_integer(const mp_integer &value, const typet &type)
+{
+  const bool is_signed = type.id() == ID_signedbv;
+  const std::size_t width = to_bitvector_type(type).get_width();
+  const auto spec = ieee_float_spect::double_precision();
+  ieee_floatt expected{spec, ieee_floatt::ROUND_TO_EVEN};
+  expected.from_integer(value);
+
+  INFO((is_signed ? "signed " : "unsigned ") << width << " bits: " << value);
+
+  satcheckt satcheck(null_message_handler);
+  float_utilst float_utils(satcheck);
+  float_utils.spec = spec;
+  const bvt src = bv_utilst(satcheck).build_constant(value, width);
+  const bvt result = is_signed ? float_utils.from_signed_integer(src)
+                               : float_utils.from_unsigned_integer(src);
+  REQUIRE(satcheck.prop_solve() == satcheckt::resultt::P_SATISFIABLE);
+  REQUIRE(float_utils.get(result) == expected);
+
+  const symbol_tablet symbol_table;
+  const namespacet ns{symbol_table};
+  satcheckt bv_satcheck(null_message_handler);
+  boolbvt boolbv(ns, bv_satcheck, null_message_handler);
+  const symbol_exprt op{"op", type}, converted{"converted", spec.to_type()};
+  const exprt rounding =
+    from_integer(ieee_floatt::ROUND_TO_EVEN, unsignedbv_typet{32});
+  const float_bvt float_bv;
+  boolbv.set_to_true(equal_exprt{op, from_integer(value, type)});
+  boolbv.set_to_true(equal_exprt{
+    converted,
+    is_signed ? float_bv.from_signed_integer(op, rounding, spec)
+              : float_bv.from_unsigned_integer(op, rounding, spec)});
+  REQUIRE(boolbv() == decision_proceduret::resultt::D_SATISFIABLE);
+  REQUIRE(
+    ieee_float_valuet{to_constant_expr(boolbv.get(converted))} == expected);
+}
+
+TEST_CASE(
+  "Conversion from integers of any width",
+  "[core][solvers][floatbv][float_utils][float_bv]")
+{
+  // The exponent of an integer with 2^k+1 bits starts at 2^k.
+  const std::size_t width =
+    GENERATE(2, 3, 4, 5, 8, 9, 16, 17, 32, 33, 34);
+
+  const unsignedbv_typet unsigned_type{width};
+  const signedbv_typet signed_type{width};
+  const mp_integer pattern = string2integer("155555555", 16);
+
+  for(const auto &value :
+      {mp_integer{0},
+       mp_integer{1},
+       pattern % power(2, width),
+       power(2, width - 1),
+       power(2, width) - 1})
+    check_from_integer(value, unsigned_type);
+
+  for(const auto &value :
+      {mp_integer{0},
+       mp_integer{-1},
+       pattern % power(2, width - 1),
+       power(2, width - 1) - 1,
+       -power(2, width - 1)})
+    check_from_integer(value, signed_type);
 }

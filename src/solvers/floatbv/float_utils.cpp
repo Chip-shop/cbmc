@@ -45,7 +45,7 @@ bvt float_utilst::from_signed_integer(const bvt &src)
   result.exponent=
     bv_utils.build_constant(
       src.size()-1,
-      address_bits(src.size() - 1) + 1);
+      address_bits(src.size()) + 1);
 
   return round_and_pack(result);
 }
@@ -60,7 +60,7 @@ bvt float_utilst::from_unsigned_integer(const bvt &src)
   result.exponent=
     bv_utils.build_constant(
       src.size()-1,
-      address_bits(src.size() - 1) + 1);
+      address_bits(src.size()) + 1);
 
   result.sign=const_literal(false);
 
@@ -953,7 +953,7 @@ void float_utilst::normalization_shift(bvt &fraction, bvt &exponent)
   // The worst-case shift is the number of fraction
   // bits minus one, in case the fraction is one exactly.
   PRECONDITION(!fraction.empty());
-  std::size_t depth = address_bits(fraction.size() - 1);
+  std::size_t depth = address_bits(fraction.size());
 
   // sign-extend to ensure the arithmetic below cannot result in overflow/underflow
   exponent =
