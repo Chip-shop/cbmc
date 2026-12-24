@@ -710,3 +710,17 @@ TEST_CASE("Simplify complementary pair in nested OR", "[core][util]")
   const or_exprt expr{a, inner};
   REQUIRE(simplify_expr(expr, empty_namespace) == true_exprt{});
 }
+
+TEST_CASE("Simplify xor with a true operand", "[core][util]")
+{
+  const symbol_exprt a{"a", bool_typet{}};
+  const symbol_exprt b{"b", bool_typet{}};
+
+  // (a ^ b ^ true) is !(a ^ b)
+  const exprt expr =
+    multi_ary_exprt{ID_xor, {a, b, true_exprt{}}, bool_typet{}};
+  const exprt expected = not_exprt{xor_exprt{a, b}};
+  REQUIRE(
+    simplify_expr(expr, empty_namespace) ==
+    simplify_expr(expected, empty_namespace));
+}
