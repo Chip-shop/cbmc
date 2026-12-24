@@ -1048,3 +1048,21 @@ TEST_CASE(
   smt2_parsert parser{in};
   REQUIRE_NOTHROW(parser.parse());
 }
+
+TEST_CASE(
+  "smt2_convt lowers popcount of an element of an array literal",
+  "[core][solvers][smt2]")
+{
+  // The array literal is defined as given, i.e., prior to simplification.
+  symbol_tablet symbol_table;
+  namespacet ns(symbol_table);
+  std::ostringstream out;
+  smt2_convt conv(ns, "test", "", "QF_AUFBV", smt2_convt::solvert::YICES, out);
+  const unsignedbv_typet type{8};
+  const symbol_exprt a{"a", type}, i{"i", type}, r{"r", type};
+  const array_typet array_type{type, from_integer(2, type)};
+  const array_exprt array{
+    {plus_exprt{a, from_integer(0, type)}, a}, array_type};
+  REQUIRE_NOTHROW(conv.set_to_true(
+    equal_exprt{r, popcount_exprt{index_exprt{array, i}, type}}));
+}
