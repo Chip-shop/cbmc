@@ -1117,7 +1117,8 @@ void float_bvt::normalization_shift(
   std::size_t exponent_bits=to_signedbv_type(exponent.type()).get_width();
   PRECONDITION(fraction_bits != 0);
 
-  std::size_t depth = address_bits(fraction_bits);
+  // A single bit is already normalized; address_bits returns at least one.
+  std::size_t depth = fraction_bits == 1 ? 0 : address_bits(fraction_bits);
 
   exponent = typecast_exprt(
     exponent, signedbv_typet(std::max(depth, exponent_bits + 1)));

@@ -471,8 +471,8 @@ TEST_CASE(
   "[core][solvers][floatbv][float_utils][float_bv]")
 {
   // The exponent of an integer with 2^k+1 bits starts at 2^k.
-  const std::size_t width =
-    GENERATE(2, 3, 4, 5, 8, 9, 16, 17, 32, 33, 34);
+  // An integer with one bit is already normalized.
+  const std::size_t width = GENERATE(1, 2, 3, 4, 5, 8, 9, 16, 17, 32, 33, 34);
 
   const unsignedbv_typet unsigned_type{width};
   const signedbv_typet signed_type{width};
